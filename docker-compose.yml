@@ -23,6 +23,7 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - PORT=8000
+      - FASTMCP_LOG_LEVEL=DEBUG
     volumes:
       - ./sync_data:/data:ro
     depends_on:

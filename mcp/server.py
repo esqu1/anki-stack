@@ -1,7 +1,9 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -46,13 +48,46 @@ def _require_owner() -> None:
         raise PermissionError(f"Access denied for account: {email or 'unknown'}")
 
 
-def _connect_ro() -> sqlite3.Connection:
-    path = Path(ANKI_DB_PATH)
+_COPY_LOCK = threading.Lock()
+_SNAPSHOT_DIR = Path("/tmp/anki_snapshot")
+_LAST_SIG: tuple[tuple[int, int] | None, tuple[int, int] | None] | None = None
+
+
+def _file_sig(path: Path) -> tuple[int, int] | None:
     if not path.exists():
+        return None
+    st = path.stat()
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _refresh_snapshot() -> Path:
+    global _LAST_SIG
+    src_db = Path(ANKI_DB_PATH)
+    if not src_db.exists():
         raise FileNotFoundError(
             f"Anki database not found at {ANKI_DB_PATH}. Sync at least once first."
         )
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5.0)
+    src_wal = Path(f"{ANKI_DB_PATH}-wal")
+    sig = (_file_sig(src_db), _file_sig(src_wal))
+
+    with _COPY_LOCK:
+        dst_db = _SNAPSHOT_DIR / "collection.anki2"
+        if sig != _LAST_SIG or not dst_db.exists():
+            _SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
+            for suffix in ("", "-wal", "-shm"):
+                old = _SNAPSHOT_DIR / f"collection.anki2{suffix}"
+                if old.exists():
+                    old.unlink()
+            shutil.copyfile(src_db, dst_db)
+            if src_wal.exists():
+                shutil.copyfile(src_wal, _SNAPSHOT_DIR / "collection.anki2-wal")
+            _LAST_SIG = sig
+        return dst_db
+
+
+def _connect_ro() -> sqlite3.Connection:
+    db_path = _refresh_snapshot()
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA query_only = ON;")
     conn.execute("PRAGMA busy_timeout = 5000;")
