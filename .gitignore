@@ -1,0 +1,5 @@
+.env
+sync_data/
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,30 @@
+services:
+  anki-sync-server:
+    image: chrislongros/anki-sync-server-enhanced:latest
+    container_name: anki-sync-server
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      - SYNC_USER1=${ANKI_SYNC_USER}:${ANKI_SYNC_PASS}
+      - SYNC_BASE=/data
+    volumes:
+      - ./sync_data:/data
+    restart: unless-stopped
+
+  anki-mcp:
+    build: ./mcp
+    container_name: anki-mcp
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - ANKI_DB_PATH=/data/${ANKI_SYNC_USER}/collection.anki2
+      - ALLOWED_EMAIL=${ALLOWED_EMAIL}
+      - MCP_BASE_URL=${MCP_BASE_URL}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - PORT=8000
+    volumes:
+      - ./sync_data:/data:ro
+    depends_on:
+      - anki-sync-server
+    restart: unless-stopped
